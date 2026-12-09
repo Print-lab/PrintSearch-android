@@ -2,33 +2,25 @@
 
 [English](README.md) · [Français](README.fr.md) · **Deutsch**
 
-Native Android-Begleiter von [PrintSearch](https://github.com/Print-lab/PrintSearch): eine Suchleiste für 3D-Druck-Modelle auf **Thingiverse, Printables, MakerWorld, Thangs, Cults und MyMiniFactory**. Kotlin + Jetpack Compose, GPL-3.0. Die App-Sprache lässt sich in den Einstellungen auf jeder Android-Version wählen (Englisch, Französisch, Deutsch). Oberfläche, Farben (hell/dunkel), Texte und Seiten-Icons stammen aus der `web/index.html` der Desktop-App; die Anbieter sind Portierungen ihrer `src/providers`.
+Native Android-Begleiter von [PrintSearch](https://github.com/Print-lab/PrintSearch): eine Suchleiste für 3D-Druck-Modelle auf **Thingiverse, Printables, MakerWorld, Thangs, Cults und MyMiniFactory**. Kotlin + Jetpack Compose, GPL-3.0.
 
-> Mit Hilfe einer KI programmiert. **Noch nicht kompiliert oder auf einem Gerät getestet.** Nicht mit den Seiten verbunden; beachte die Lizenz jedes Modells.
+Oberfläche, Farben (hell und dunkel), Texte (Englisch, Französisch, Deutsch) und Seiten-Icons stammen aus der `web/index.html` der Desktop-App; die Anbieter sind Portierungen ihrer `src/providers`. Die App wurde mit Hilfe einer KI entwickelt und von ihrem Autor auf einem echten Gerät getestet (Debug- und signierter Release-Build).
 
-## Build
+## Funktionen
 
-Toolchain: Android Studio mit **AGP 9.4.0**, **Gradle 9.6.0**, JDK 17 oder neuer (das in Android Studio enthaltene JDK genügt), Compose BOM 2026.08.00, `compileSdk` 37 (Studio bietet die Installation der SDK Platform 37 an), eingebautes Kotlin (kein `kotlin-android`-Plugin).
+- Suche auf allen sechs Seiten gleichzeitig; die Ergebnisse erscheinen Seite für Seite, abwechselnd gemischt, sobald jede antwortet.
+- Filter: Seiten, Preis (alle / kostenlos / kostenpflichtig), Sortierung (Relevanz / Likes / Downloads), Mindestanzahl Likes und Downloads, Ergebnisse pro Seite (6 bis 100). Sie liegen in einem Bottom Sheet mit großen Touch-Flächen; die Anzahl aktiver Filter steht auf der Schaltfläche. Ein Filterwechsel braucht nie eine neue Anfrage.
+- Suchverlauf (optional, löschbar), Ergebnis-Cache für 10 Minuten, Paginierung mit „Mehr laden“.
+- Helles und dunkles Design nach Systemeinstellung, gleiche Farbpalette wie die Desktop-App.
+- Sprache in den Einstellungen wählbar auf jeder Android-Version: Englisch, Französisch oder Deutsch (oder die Systemsprache).
+- Zwei Suchmodi, siehe unten.
 
-1. Diesen Ordner in Android Studio öffnen. Fehlt die Gradle-Wrapper-JAR, Studio synchronisieren lassen oder `gradle wrapper --gradle-version 9.6.0` ausführen.
-2. Auf einem Gerät/Emulator starten (Android 8.0+) oder `./gradlew assembleDebug`.
-3. Die Datei `LICENSE` (GPL-3.0) aus dem Hauptrepository in diesen Ordner kopieren.
-
-Leistung: Ein **Debug**-Build ist um ein Vielfaches langsamer als ein Release-Build (keine Optimierung, Compose-Debug-Overhead). Zum Beurteilen der Startgeschwindigkeit *Build → Select Build Variant → release* wählen (mit dem Debug-Schlüssel signiert, startet direkt aus Studio).
-
-### „Invalid Gradle JDK configuration found / Undefined java.home on gradle/config.properties“
-
-Android Studio speichert das Gradle-JDK eines Projekts in `gradle/config.properties` (`java.home=...`, rechnerspezifisch, von git ignoriert). Die Warnung bedeutet, dass in dieser Datei `java.home` fehlt. Zwei Möglichkeiten:
-
-- *Einstellungen → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK*: ein JDK 17+ wählen (z. B. das eingebettete `jbr`) und synchronisieren; Studio schreibt die Datei neu; oder
-- `gradle/config.properties` bearbeiten und die Zeile `java.home=/pfad/zum/jdk` hinzufügen (unter Linux liegt das mit Studio gelieferte JDK meist in `<Android-Studio-Ordner>/jbr`).
-
-## Zwei Suchmodi (Einstellungen)
+## Suchmodi (Einstellungen)
 
 - **Auf diesem Telefon suchen**: Die App fragt die Seiten selbst ab.
-- **Mit einem PrintSearch-Server verbinden**: Die App ruft `GET /api/search` deines Servers auf (Desktop-App oder headless). Auf dem Telefon sind keine Schlüssel nötig. Starte PrintSearch auf dem Server mit `PRINTSEARCH_BIND=0.0.0.0` und füge die vom Telefon verwendete Adresse zu `PRINTSEARCH_ALLOWED_HOSTS` hinzu; der Port ist fest (8787) und kann in der App weggelassen werden. Andere Rechner dürfen nur suchen, Tokens und Likes bleiben auf dem Server. Einfaches `http://` wird nur im lokalen Netzwerk akzeptiert.
+- **Mit einem PrintSearch-Server verbinden**: Die App ruft `GET /api/search` deines PrintSearch-Servers auf (Desktop-App oder headless). Auf dem Telefon sind keine Schlüssel nötig, es werden die Schlüssel und der Browser des Servers verwendet. Starte PrintSearch auf dem Server mit `PRINTSEARCH_BIND=0.0.0.0` und füge die vom Telefon verwendete Adresse zu `PRINTSEARCH_ALLOWED_HOSTS` hinzu. Der Port des Servers (8787) ist fest und kann in der App weggelassen werden. Andere Rechner dürfen nur suchen: Tokens und Likes bleiben auf dem Server. Einfaches `http://` wird nur im lokalen Netzwerk akzeptiert (private, Loopback- und CGNAT-Bereiche, `.local`, Namen ohne Punkt); sonst ist `https://` erforderlich. *Verbindung testen* zeigt die Serverversion und welche Seiten dort einen Schlüssel haben.
 
-Die App sendet nur `q`, `sites`, `limit` und `page`: Der Server lehnt jeden anderen Wert für `price` (`all|free|paid`) oder `sort` mit HTTP 400 ab; Filtern und Sortieren geschieht ohnehin auf dem Telefon.
+Die App sendet nur `q`, `sites`, `limit` und `page`. Der Server lehnt andere Werte für `price` (`all|free|paid`) oder `sort` mit HTTP 400 ab; Filtern und Sortieren geschieht ohnehin auf dem Telefon.
 
 ## Seiten (Standalone-Modus)
 
@@ -40,18 +32,39 @@ Die App sendet nur `q`, `sites`, `limit` und `page`: Der Server lehnt jeden ande
 | Cults | offizielles GraphQL, Basic-Auth | Benutzername + API-Schlüssel |
 | MyMiniFactory | offizielle API v2 | API-Schlüssel |
 
-Seiten mit Schlüssel werden mit einem Hinweis übersprungen, bis ein Schlüssel gespeichert ist. Schlüssel werden mit einem Android-Keystore-Schlüssel verschlüsselt und in Fehlermeldungen maskiert.
+Seiten mit Schlüssel werden mit einem Hinweis übersprungen, bis ein Schlüssel gespeichert ist (im Servermodus ist der Schlüssel Sache des Servers). Schlüssel werden mit einem Android-Keystore-Schlüssel (AES-256-GCM) verschlüsselt und in Fehlermeldungen maskiert.
+
+## Build
+
+Toolchain: Android Studio mit **AGP 9.4.0**, **Gradle 9.6.0**, JDK 17 oder neuer (das in Android Studio enthaltene JDK genügt), Compose BOM 2026.08.00, `compileSdk` 37 (Studio bietet die Installation der SDK Platform 37 an), eingebautes Kotlin (kein `kotlin-android`-Plugin). `minSdk` 26 (Android 8.0), `targetSdk` 36.
+
+1. Diesen Ordner in Android Studio öffnen. Fehlt die Gradle-Wrapper-JAR, Studio synchronisieren lassen oder `gradle wrapper --gradle-version 9.6.0` ausführen.
+2. Auf einem Gerät oder Emulator starten, oder `./gradlew assembleDebug`.
+
+Ein Debug-Build ist um ein Vielfaches langsamer als ein Release-Build. Zum Beurteilen der Geschwindigkeit *Build → Select Build Variant → release* wählen.
+
+Fehlerbehebung:
+
+- *SDK location not found*: `local.properties` neben `settings.gradle.kts` anlegen mit `sdk.dir=/pfad/zu/Android/Sdk` (Studio macht das normalerweise beim Öffnen des Projekts).
+- *Invalid Gradle JDK configuration / Undefined java.home on gradle/config.properties*: Studio speichert das Gradle-JDK des Projekts in `gradle/config.properties`. Ein JDK 17+ unter *Einstellungen → Build Tools → Gradle → Gradle JDK* wählen (z. B. das eingebettete `jbr`) oder `java.home=/pfad/zum/jdk` in diese Datei eintragen. Beide Dateien sind rechnerspezifisch und von git ignoriert.
+
+## Release signieren
+
+Der Build-Typ `release` ist mit dem Debug-Schlüssel signiert, damit er direkt aus Android Studio startet. Zum Verteilen einer APK einen eigenen Schlüssel erstellen (*Build → Generate Signed App Bundle / APK*) und Keystore samt Passwort **außerhalb des Repositorys** aufbewahren: Ohne diesen Schlüssel können Nutzer nicht über deine Version hinweg aktualisieren. Vor jeder Veröffentlichung `versionCode` und `versionName` in `app/build.gradle.kts` erhöhen.
 
 ## Sicherheit und Robustheit
 
-- Schlüssel: mit einem Android-Keystore-Schlüssel verschlüsselt (AES-256-GCM; die veraltete Bibliothek security-crypto wird nicht mehr verwendet, daher müssen mit Version 0.1 gespeicherte Schlüssel neu eingegeben werden); ist der Keystore nicht verfügbar, bleiben sie im Arbeitsspeicher und die Einstellungen zeigen eine Warnung. Backups sind deaktiviert.
-- Netzwerk: Antworten auf 5 MB begrenzt, Weiterleitungen https→http abgelehnt, Aufrufe werden mit der Suche abgebrochen; `http://`-Server nur in privaten/Loopback/CGNAT-Bereichen, `.local` oder Namen ohne Punkt.
-- Daten von Seiten/Servern werden bereinigt: Nur http(s)-Links werden geöffnet; Vorschaubilder werden auf https hochgestuft (außer bei lokalem Server).
-- WebView-Leser: nur https, Navigation auf die Seite beschränkt, kein Dateizugriff, keine JS-Brücke, Safe Browsing aktiv.
-- Ergebnisse werden 10 Minuten zwischengespeichert (60 Einträge); *Einstellungen → Erweitert* leert den Cache.
+- Schlüssel: mit einem Android-Keystore-Schlüssel verschlüsselt; ist der Keystore nicht verfügbar, bleiben sie nur im Arbeitsspeicher und die Einstellungen zeigen eine Warnung. Backups sind deaktiviert.
+- Netzwerk: Antworten auf 5 MB begrenzt, Weiterleitungen von https auf http abgelehnt, Aufrufe werden mit der Suche abgebrochen.
+- Daten von Seiten und Servern werden bereinigt: Nur http(s)-Links lassen sich öffnen, Vorschaubilder werden auf https hochgestuft (außer von einem lokalen Server).
+- WebView-Leser (MakerWorld, Thangs, Thingiverse ohne Token): nur https, Navigation auf die Seite beschränkt, kein Dateizugriff, keine JavaScript-Brücke, Safe Browsing aktiv, höchstens zwei WebViews in Reserve, die nach einer Minute Inaktivität freigegeben werden.
 
-## Nicht verifiziert
+## Grenzen
 
-- Nichts wurde kompiliert oder auf einem Gerät ausgeführt.
-- Der WebView-Leser (MakerWorld, Thangs, Thingiverse-Fallback) übernimmt das Extraktionsskript des Desktops, aber eine Android-WebView ist kein Chrome ohne Oberfläche: Layout, verzögertes Laden und Bot-Prüfungen können sich anders verhalten.
-- Nicht implementiert: Like / Sammlung, OAuth-Anmeldung, Update-Prüfung, Konsole und Protokolle.
+- MakerWorld und Thangs werden aus ihren Webseiten gelesen: Eine Android-WebView ist nicht das Headless-Chrome der Desktop-App, daher können diese Seiten langsamer sein als die anderen oder von einer Bot-Prüfung blockiert werden, und ein Redesign der Seite kann sie kaputt machen.
+- Nicht implementiert (nur Desktop): Likes und Sammlungen, OAuth-Anmeldung, Update-Prüfung, Konsole und Protokolle.
+- Vom Autor auf einem einzigen Gerät getestet; andere Geräte und Android-Versionen können sich anders verhalten. Bitte ein Issue mit der in der App angezeigten Fehlermeldung eröffnen.
+
+## Rechtliches
+
+Nicht verbunden mit Thingiverse, Printables, MakerWorld, Thangs, Cults oder MyMiniFactory. Beachte die Lizenz jedes Modells. Veröffentlicht unter der GPL-3.0, wie das Hauptprojekt (siehe `LICENSE`).
