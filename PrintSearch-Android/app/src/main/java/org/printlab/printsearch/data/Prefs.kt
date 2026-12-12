@@ -1,0 +1,143 @@
+package org.printlab.printsearch.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** AES-256-GCM with a key that never leaves the Android Keystore (replaces the deprecated security-crypto library). */
+internal class KeystoreBox(private val alias: String = "printsearch_secrets") {
+    // Loading/creating the key is slow (Keystore): done once, then kept.
+    private val secretKey: SecretKey by lazy {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(alias, null) as? SecretKey) ?: run {
+            val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            gen.init(
+                KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+            )
+            gen.generateKey()
+        }
+    }
+
+    fun encrypt(plain: String): String {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, secretKey)
+        return Base64.encodeToString(c.iv + c.doFinal(plain.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+    }
+
+    /** null when the value is corrupted or the key was lost (e.g. after a backup restore). */
+    fun decrypt(text: String): String? = try {
+        val raw = Base64.decode(text, Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, raw, 0, 12))
+        String(c.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8)
+    } catch (e: Exception) { null }
+}
+
+/**
+ * Secrets (tokens/keys) are stored encrypted with a Keystore key. If the Keystore is unavailable they
+ * are kept in memory for the session (never written in clear) and [secureStorage] is false so the UI
+ * can warn. Settings and history are non-secret.
+ */
+class Prefs(ctx: Context) {
+    private val plain: SharedPreferences = ctx.getSharedPreferences("printsearch_settings", Context.MODE_PRIVATE)
+
+    // Created on first use, never at startup: the Keystore is slow and must not block the first screen.
+    private val box: KeystoreBox? by lazy {
+        try {
+            KeystoreBox().also { check(it.decrypt(it.encrypt("ping")) == "ping") }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private val memTokens = mutableMapOf<Site, String>()
+    private val cache = HashMap<Site, String>() // decrypted tokens, guarded by itself
+
+    /** May initialise the Keystore: call it from a background thread. */
+    val secureStorage: Boolean get() = box != null
+
+    private fun key(site: Site) = "enc_token_${site.name}"
+    private fun flag(site: Site) = "has_token_${site.name}"
+
+    /** Cheap (no decryption): is something saved for this site? */
+    fun hasToken(site: Site): Boolean =
+        plain.getBoolean(flag(site), false) || plain.contains(key(site)) || synchronized(cache) { memTokens.containsKey(site) }
+
+    /** Decrypts on first use, then served from memory. Call from a background thread. */
+    fun token(site: Site): String? = synchronized(cache) {
+        cache[site] ?: load(site)?.also { cache[site] = it }
+    }
+
+    private fun load(site: Site): String? {
+        memTokens[site]?.let { return it }
+        val enc = plain.getString(key(site), null) ?: return null
+        return box?.decrypt(enc)?.takeIf { it.isNotBlank() }
+    }
+
+    fun setToken(site: Site, value: String) = synchronized(cache) {
+        val v = value.trim()
+        if (v.isEmpty()) {
+            cache.remove(site); memTokens.remove(site)
+            plain.edit().remove(key(site)).remove(flag(site)).apply()
+        } else {
+            val b = box
+            if (b != null) {
+                plain.edit().putString(key(site), b.encrypt(v)).putBoolean(flag(site), true).apply()
+            } else {
+                memTokens[site] = v
+            }
+            cache[site] = v
+        }
+        Unit
+    }
+
+    var mode: SearchMode
+        get() = try { SearchMode.valueOf(plain.getString("mode", "STANDALONE")!!) } catch (e: Exception) { SearchMode.STANDALONE }
+        set(v) { plain.edit().putString("mode", v.name).apply() }
+
+    var serverUrl: String?
+        get() = plain.getString("server_url", null)?.takeIf { it.isNotBlank() }
+        set(v) { plain.edit().apply { if (v.isNullOrBlank()) remove("server_url") else putString("server_url", v) }.apply() }
+
+    var historyEnabled: Boolean
+        get() = plain.getBoolean("history_enabled", true)
+        set(v) { plain.edit().putBoolean("history_enabled", v).apply() }
+
+    fun history(): List<String> = try {
+        val a = JSONArray(plain.getString("history", "[]"))
+        (0 until a.length()).map { a.getString(it) }
+    } catch (e: Exception) { emptyList() }
+
+    fun addHistory(q: String) {
+        if (!historyEnabled) return
+        val list = (listOf(q) + history().filter { !it.equals(q, true) }).take(10)
+        plain.edit().putString("history", JSONArray(list).toString()).apply()
+    }
+
+    fun removeHistory(q: String) {
+        plain.edit().putString("history", JSONArray(history().filter { !it.equals(q, true) }).toString()).apply()
+    }
+
+    fun clearHistory() { plain.edit().remove("history").apply() }
+
+    /** Masks any saved secret in a message (errors must never leak a key). */
+    fun scrub(msg: String): String {
+        var m = msg
+        Site.values().forEach { s ->
+            token(s)?.split(":")?.filter { it.length >= 6 }?.forEach { m = m.replace(it, "***") }
+        }
+        return m
+    }
+}
