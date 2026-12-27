@@ -9,8 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,15 +17,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,13 +37,17 @@ internal fun Site.iconRes(): Int = when (this) {
     Site.THANGS -> R.drawable.ic_site_thangs
     Site.CULTS -> R.drawable.ic_site_cults3d
     Site.MYMINIFACTORY -> R.drawable.ic_site_myminifactory
+    // the laser sections reuse the icon of their site, like the desktop app
+    Site.MAKERWORLD_LASER -> R.drawable.ic_site_makerworld
+    Site.ATOMM -> R.drawable.ic_site_atomm
+    Site.CULTS_LASER -> R.drawable.ic_site_cults3d
 }
 
 /** The desktop app's site icons; the white ones (MakerWorld, Thangs) sit on a dark tile, like .sico there. */
 @Composable
 internal fun SiteIcon(site: Site, size: Dp = 22.dp) {
     val shape = RoundedCornerShape(6.dp)
-    val dark = site == Site.MAKERWORLD || site == Site.THANGS
+    val dark = site == Site.MAKERWORLD || site == Site.MAKERWORLD_LASER || site == Site.THANGS
     val base = Modifier.size(size).clip(shape)
     val mod = if (dark) base.background(Color(0xFF14171A)).border(1.dp, Color(0x66808080), shape).padding(3.dp) else base
     Image(painterResource(site.iconRes()), contentDescription = null, modifier = mod, contentScale = ContentScale.Fit)
@@ -165,30 +164,6 @@ internal fun <T> Select(label: String?, options: List<Pair<T, String>>, selected
             }
         }
     }
-}
-
-@Composable
-internal fun SmallNumber(value: Int, width: Dp, onChange: (Int) -> Unit) {
-    val c = PS.colors
-    val shape = RoundedCornerShape(8.dp)
-    BasicTextField(
-        value = if (value == 0) "" else value.toString(),
-        onValueChange = { onChange(it.filter(Char::isDigit).take(7).toIntOrNull() ?: 0) },
-        singleLine = true,
-        textStyle = TextStyle(color = c.text, fontSize = 13.sp),
-        cursorBrush = SolidColor(c.accent),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.width(width),
-        decorationBox = { inner ->
-            Box(
-                Modifier.fillMaxWidth().clip(shape).background(c.card).border(1.dp, c.line, shape)
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-            ) {
-                if (value == 0) Text("0", color = c.muted, fontSize = 13.sp)
-                inner()
-            }
-        },
-    )
 }
 
 @Composable

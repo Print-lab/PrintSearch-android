@@ -2,14 +2,18 @@
 
 **English** · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-Native Android companion of [PrintSearch](https://github.com/Print-lab/PrintSearch): one search box for 3D-printing models on **Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory**. Kotlin + Jetpack Compose, GPL-3.0.
+Native Android companion of [PrintSearch](https://github.com/Print-lab/PrintSearch): one search box for 3D-printing models on **Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory** and, in **Laser mode**, for laser cutting and engraving files on **MakerWorld Laser, Atomm and Cults**. Kotlin + Jetpack Compose, GPL-3.0.
 
 The interface, colours (light and dark), texts (English, French, German) and site icons come from the desktop app's `web/index.html`; the providers are ports of its `src/providers`. It was developed with the help of an AI and tested by its author on a real device (debug and signed release builds).
 
 ## Features
 
 - Search all six sites at once; results appear site by site, interleaved, as soon as each one answers.
+- **Laser mode** (PrintSearch 0.5.0): a *3D printing / Laser* switch next to the search bar searches files for laser cutting and engraving (SVG, DXF…) on the MakerWorld “Laser & Cut Models” section, on Atomm and on Cults (it uses the same key as in 3D mode, and its laser results are found by adding the words “laser cut” to yours). The choice is remembered; favorites and collections work in both modes.
 - Filters: sites, price (all / free / paid), sort (relevance / likes / downloads), minimum likes and downloads, results per site (6 to 100). They live in a bottom sheet with large touch targets; the active count is shown on the button. Changing a filter never needs a new request.
+- **Favorites (★) and collections**, like in PrintSearch 0.3.5: every card has a ★ button and a 📁 button to put the model in one or several collections of your own (create them on the spot). The **★ My library** page (next to the settings button) lists favorites and each collection, with a filter box, rename / delete, *Remove from this collection* and an **Export (JSON)** button. Everything is stored on the phone (`library.json`, up to 10,000 models and 200 collections), keeps the title, author, picture, price and counters seen when saved, and is readable offline. It works in both search modes.
+- **First-start guide** (four short pages, like the desktop app's), replayable from Settings, and **Export the settings (JSON)**: search mode, server address, history setting, language and which sites have a key; keys and the search history are never exported, the library only if you tick the box.
+- **Import settings** (PrintSearch 0.5.0): *Settings → Import settings* reads a file written by this app's export or by PrintSearch on a computer. The file is checked first and you confirm what will be imported: connection keys (Thingiverse, Cults, MyMiniFactory), favorites and collections (added to yours, nothing is deleted or reordered), language, history setting and search mode. This app's export now uses the same file format as the computer's (settings format 2, and `library.json` as the desktop app writes it), so files can travel both ways; the keys are never written by this app.
 - Search history (optional, can be cleared), result cache for 10 minutes, "Load more" pagination.
 - Light and dark theme following the system, same palette as the desktop app.
 - Language chosen in Settings on every Android version: English, French or German (or the system language).
@@ -18,7 +22,7 @@ The interface, colours (light and dark), texts (English, French, German) and sit
 ## Search modes (Settings)
 
 - **Search on this phone**: the app queries the sites itself.
-- **Connect to a PrintSearch server**: the app calls `GET /api/search` of your PrintSearch server (desktop app or headless). No keys are needed on the phone, and the server's own keys and browser are used. On the server, start PrintSearch with `PRINTSEARCH_BIND=0.0.0.0` and add the address the phone uses to `PRINTSEARCH_ALLOWED_HOSTS`. The server's port (8787) is fixed and can be omitted in the app. Other computers can only search: tokens and likes stay on the server. Plain `http://` is accepted only on a local network (private, loopback and CGNAT ranges, `.local`, single-label names); anything else needs `https://`. *Test connection* shows the server version and which sites have a key there.
+- **Connect to a PrintSearch server**: the app calls `GET /api/search` of your PrintSearch server (desktop app or headless). No keys are needed on the phone, and the server's own keys and browser are used. With PrintSearch 0.4.0 or later, open *Settings → Network access* on the server, turn it on and type the address it shows into the app (older versions and servers without a screen: start PrintSearch with `PRINTSEARCH_BIND=0.0.0.0` and add the address the phone uses to `PRINTSEARCH_ALLOWED_HOSTS`). **Accounts:** if the server has accounts, other computers are guests that can only search, so an administrator must also allow the network to search without an account; signing in from the app is not supported yet. The server's port (8787) is fixed and can be omitted in the app. Other computers can only search: tokens and likes stay on the server. Plain `http://` is accepted only on a local network (private, loopback and CGNAT ranges, `.local`, single-label names); anything else needs `https://`. *Test connection* shows the server version and which sites have a key there.
 
 The app only sends `q`, `sites`, `limit` and `page`. The server rejects other values of `price` (`all|free|paid`) or `sort` with HTTP 400, and filtering and sorting are done on the phone anyway.
 
@@ -31,6 +35,8 @@ The app only sends `q`, `sites`, `limit` and `page`. The server rejects other va
 | MakerWorld, Thangs | results page read in an off-screen WebView | nothing (an anti-bot check can block it) |
 | Cults | official GraphQL, Basic auth | username + API key |
 | MyMiniFactory | official API v2 | API key |
+| MakerWorld Laser, Atomm | results page read in an off-screen WebView (Laser mode) | nothing |
+| Cults Laser | the Cults GraphQL with “laser cut” added to the words (Laser mode) | same key as Cults |
 
 Sites that need a key are skipped, with a notice, until one is saved (in server mode the key is the server's business). Keys are encrypted with an Android Keystore key (AES-256-GCM) and masked in error messages.
 
@@ -62,7 +68,7 @@ The `release` build type is signed with the debug key so that it runs straight f
 ## Limits
 
 - MakerWorld and Thangs are read from their web pages: an Android WebView is not the desktop app's headless Chrome, so these sites can be slower than the others or blocked by an anti-bot check, and a site redesign can break them.
-- Not implemented (desktop only): likes and collections, OAuth login, update check, console and logs.
+- Not implemented (desktop only): accounts for several people and signing in to a server that has accounts, network access management, likes and collections *on the sites* (Thingiverse, Printables), importing a bare `library.json` (use a settings file), OAuth login, update check, console and logs, and the environment variable that points Atomm's search to another address.
 - Tested by the author on one device; other devices and Android versions may behave differently. Please open an issue with the error message shown in the app.
 
 ## Legal

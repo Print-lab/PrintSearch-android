@@ -2,6 +2,8 @@
 
 package org.printlab.printsearch.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.compose.foundation.clickable
@@ -9,11 +11,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,11 +36,22 @@ import org.printlab.printsearch.data.Site
 
 /** Same structure as the desktop Settings page: General, then the site connections. */
 @Composable
-fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onGuide: () -> Unit) {
     val c = PS.colors
     val ctx = LocalContext.current
     val version = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
+    }
+    LaunchedEffect(Unit) { vm.resetExport() }
+    var exportDialog by remember { mutableStateOf(false) }
+    var includeLibrary by rememberSaveable { mutableStateOf(false) }
+    val settingsFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
+        if (u != null) vm.exportSettings(u, includeLibrary, currentLanguage())
+    }
+    var importTokens by rememberSaveable { mutableStateOf(true) }
+    var importLibrary by rememberSaveable { mutableStateOf(true) }
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) vm.prepareImport(u, importTokens, importLibrary)
     }
     LaunchedEffect(vm.mode, vm.serverUrl) {
         if (vm.mode == SearchMode.SERVER && vm.serverUrl.isNotEmpty()) vm.refreshServerStatus()
@@ -70,6 +86,29 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
 
+            // Import settings (PrintSearch 0.5.0)
+            item {
+                PSCard {
+                    Text(stringResource(R.string.import_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                    Text(stringResource(R.string.import_hint), fontSize = 13.sp, color = c.muted)
+                    CheckRow(importTokens, R.string.import_tokens) { importTokens = !importTokens }
+                    CheckRow(importLibrary, R.string.import_library) { importLibrary = !importLibrary }
+                    OutlineButton(stringResource(R.string.import_btn), Modifier.heightIn(min = 44.dp)) {
+                        importFile.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                    vm.importMessage?.let {
+                        Text(
+                            it.text, fontSize = 13.sp,
+                            color = when (it.tone) {
+                                MainViewModel.Tone.OK -> c.ok
+                                MainViewModel.Tone.INFO -> c.muted
+                                MainViewModel.Tone.ERROR -> c.bad
+                            },
+                        )
+                    }
+                }
+            }
+
             // Search mode (Android specific)
             item { ModeCard(vm) }
 
@@ -95,10 +134,27 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
 
+            // Laser mode (PrintSearch 0.5.0)
+            item {
+                PSCard {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Site.LASER.forEach { SiteIcon(it, 22.dp) }
+                        Text(stringResource(R.string.laser_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                    }
+                    Text(stringResource(R.string.laser_hint), fontSize = 13.sp, color = c.muted)
+                }
+            }
+
             // Advanced
             item {
                 PSCard {
                     Text(stringResource(R.string.advanced), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                    OutlineButton(stringResource(R.string.show_guide), Modifier.heightIn(min = 44.dp), onClick = onGuide)
+                    OutlineButton(stringResource(R.string.export_settings), Modifier.heightIn(min = 44.dp)) { exportDialog = true }
+                    vm.settingsExport?.let {
+                        if (it.isEmpty()) Text(stringResource(R.string.settings_exported), fontSize = 13.sp, color = c.ok)
+                        else Text(stringResource(R.string.export_failed, it), fontSize = 13.sp, color = c.bad)
+                    }
                     OutlineButton(stringResource(R.string.clear_cache)) { vm.clearCache() }
                     if (vm.cacheCleared) Text(stringResource(R.string.cache_cleared), fontSize = 13.sp, color = c.muted)
                     Text(stringResource(R.string.version, version), fontSize = 13.sp, color = c.muted)
@@ -107,7 +163,58 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             item { Text(stringResource(R.string.legal), fontSize = 12.sp, color = c.muted) }
         }
     }
+
+    vm.importPreview?.let { p ->
+        AlertDialog(
+            onDismissRequest = { vm.cancelImport() },
+            containerColor = c.card, titleContentColor = c.text, textContentColor = c.text,
+            title = { Text(stringResource(R.string.import_confirm_title, p.fileName)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (p.connections.isNotEmpty()) {
+                        Text("• " + stringResource(R.string.import_line_tokens, p.connections.joinToString(", ") { it.label }), fontSize = 14.sp)
+                    }
+                    p.report?.let { r ->
+                        Text("• " + stringResource(R.string.import_line_lib, r.models, r.favorites, r.collectionsCreated, r.collectionItems), fontSize = 14.sp)
+                        if (r.skipped > 0) Text(stringResource(R.string.import_skipped, r.skipped), fontSize = 13.sp, color = c.muted)
+                    }
+                    if (p.interfaceChanges) Text("• " + stringResource(R.string.import_line_ui), fontSize = 14.sp)
+                    p.notes.forEach { Text(it, fontSize = 13.sp, color = c.muted) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { vm.confirmImport() }) { Text(stringResource(R.string.import_action), color = c.accent) } },
+            dismissButton = { TextButton(onClick = { vm.cancelImport() }) { Text(stringResource(R.string.cancel), color = c.muted) } },
+        )
+    }
+
+    if (exportDialog) {
+        AlertDialog(
+            onDismissRequest = { exportDialog = false },
+            containerColor = c.card, titleContentColor = c.text, textContentColor = c.text,
+            title = { Text(stringResource(R.string.export_settings)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.export_settings_note), fontSize = 14.sp, color = c.muted)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { includeLibrary = !includeLibrary },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PSCheck(includeLibrary)
+                        Text(stringResource(R.string.include_library), color = c.text)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { exportDialog = false; settingsFile.launch("printsearch-settings.json") }) {
+                    Text(stringResource(R.string.export_action), color = c.accent)
+                }
+            },
+            dismissButton = { TextButton(onClick = { exportDialog = false }) { Text(stringResource(R.string.cancel), color = c.muted) } },
+        )
+    }
 }
+
+private fun currentLanguage(): String = AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore('-')
 
 /** App language on every Android version: English, French, German or the system language. */
 @Composable
@@ -124,6 +231,18 @@ private fun LanguageSelect() {
         AppCompatDelegate.setApplicationLocales(
             if (code.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(code)
         )
+    }
+}
+
+@Composable
+private fun CheckRow(on: Boolean, label: Int, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggle),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        PSCheck(on)
+        Text(stringResource(label), color = PS.colors.text)
     }
 }
 
@@ -204,7 +323,7 @@ private fun ServerSitesCard(vm: MainViewModel) {
     val c = PS.colors
     PSCard {
         Text(stringResource(R.string.server_sites_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-        Site.values().forEach { s ->
+        Site.PRINT.forEach { s ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SiteIcon(s, 22.dp)
                 Text(s.label, color = c.text, modifier = Modifier.weight(1f))

@@ -30,7 +30,11 @@ class ServerSearch(private val prefs: Prefs) {
     }
 
     private fun explain(e: HttpException): IOException = when (e.code) {
-        403 -> IOException("HTTP 403: the server refused this address. On the server, add it to PRINTSEARCH_ALLOWED_HOSTS.")
+        401, 403 -> IOException(
+            "HTTP ${e.code}: the server refused the request. On the server, turn on Settings → Network access " +
+                "(or set PRINTSEARCH_BIND and PRINTSEARCH_ALLOWED_HOSTS). If the server has accounts, an administrator must " +
+                "also allow the network to search without an account: signing in from the app is not supported yet."
+        )
         400 -> IOException("HTTP 400: the server rejected the request (is it a compatible PrintSearch version?)")
         else -> e
     }
@@ -41,7 +45,7 @@ class ServerSearch(private val prefs: Prefs) {
             Http.get(base().newBuilder().addPathSegments("api/status").build())
         } catch (e: HttpException) { throw explain(e) }
         val o = try { JSONObject(body) } catch (e: Exception) { throw IOException("This does not look like a PrintSearch server") }
-        val connected = Site.values().mapNotNull { s -> if (o.has(s.slug)) s to o.optBoolean(s.slug) else null }.toMap()
+        val connected = Site.PRINT.mapNotNull { s -> if (o.has(s.slug)) s to o.optBoolean(s.slug) else null }.toMap()
         return ServerStatus(o.str("version"), connected)
     }
 

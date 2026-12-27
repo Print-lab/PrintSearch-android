@@ -20,6 +20,9 @@ class Repository(ctx: Context, private val prefs: Prefs) {
         Site.THANGS to WebSite.thangs(ctx.applicationContext),
         Site.CULTS to Cults(),
         Site.MYMINIFACTORY to MyMiniFactory(),
+        Site.MAKERWORLD_LASER to WebSite.makerWorldLaser(ctx.applicationContext),
+        Site.ATOMM to WebSite.atomm(ctx.applicationContext),
+        Site.CULTS_LASER to Cults(laser = true),
     )
 
     // Short-lived cache (10 min, 60 entries), like the desktop app: toggling a site or a filter
@@ -51,7 +54,7 @@ class Repository(ctx: Context, private val prefs: Prefs) {
         return try {
             val raw = if (serverMode) server.search(site, q, page, f)
             else providers.getValue(site).search(q, page, f.perSite, token)
-            val items = raw.mapNotNull { it.sanitized(allowCleartext = serverMode) }
+            val items = raw.mapNotNull { it.sanitized(allowCleartext = serverMode) }.distinctBy { it.id }
             if (items.isNotEmpty()) synchronized(cache) { cache[key] = Entry(SystemClock.elapsedRealtime(), items) }
             SiteResult.Ok(site, items)
         } catch (e: CancellationException) {

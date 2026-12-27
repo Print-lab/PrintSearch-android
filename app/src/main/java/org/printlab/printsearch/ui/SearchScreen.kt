@@ -4,11 +4,6 @@ package org.printlab.printsearch.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -39,16 +34,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -60,8 +53,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 import org.printlab.printsearch.R
 import org.printlab.printsearch.data.*
@@ -70,7 +61,7 @@ private val FullWidth: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan
 
 /** Like the desktop app: a centred "hero" first, then the search bar moves to the top with the results. */
 @Composable
-fun SearchScreen(vm: MainViewModel, onSettings: () -> Unit) {
+fun SearchScreen(vm: MainViewModel, onSettings: () -> Unit, onLibrary: () -> Unit) {
     val c = PS.colors
     Scaffold(containerColor = c.bg) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
@@ -79,7 +70,7 @@ fun SearchScreen(vm: MainViewModel, onSettings: () -> Unit) {
                 transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(250)) },
                 label = "view",
             ) { searched ->
-                if (searched) ResultsView(vm, onSettings) else Hero(vm, onSettings)
+                if (searched) ResultsView(vm, onSettings, onLibrary) else Hero(vm, onSettings, onLibrary)
             }
         }
     }
@@ -98,7 +89,19 @@ private fun GearButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Hero(vm: MainViewModel, onSettings: () -> Unit) {
+private fun LibraryButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = PS.colors
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier.size(44.dp).clip(shape).background(c.card).border(1.dp, c.line, shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.Star, contentDescription = stringResource(R.string.library), tint = Color(0xFFFFC53D), modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun Hero(vm: MainViewModel, onSettings: () -> Unit, onLibrary: () -> Unit) {
     val c = PS.colors
     var showFilters by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
@@ -110,27 +113,45 @@ private fun Hero(vm: MainViewModel, onSettings: () -> Unit) {
         ) {
             Text("🔎 PrintSearch", fontSize = 38.sp, fontWeight = FontWeight.Bold, color = c.text)
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.ps_tagline), color = c.muted, fontSize = 15.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(22.dp))
-            SearchBox(vm, hero = true, Modifier.fillMaxWidth())
+            Text(
+                stringResource(if (vm.kind == Kind.LASER) R.string.tagline_laser else R.string.ps_tagline),
+                color = c.muted, fontSize = 15.sp, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+            ModeSwitch(vm)
             Spacer(Modifier.height(16.dp))
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Site.values().forEach { SitePill(vm, it) }
-                FiltersButton(vm.filters.activeCount()) { showFilters = true }
-            }
-            if (vm.pickSite) {
-                Spacer(Modifier.height(12.dp))
-                Msg { Text(stringResource(R.string.ps_pickSite), fontSize = 13.sp) }
-            }
+            SearchBox(vm, hero = true, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(14.dp))
+            FiltersButton(vm.filters.activeCount(vm.kind)) { showFilters = true }
         }
         // Drawn last so it sits above the full-screen column and receives the taps.
-        GearButton(onSettings, Modifier.align(Alignment.TopEnd).padding(14.dp))
+        Row(Modifier.align(Alignment.TopEnd).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LibraryButton(onLibrary)
+            GearButton(onSettings)
+        }
     }
     if (showFilters) FiltersSheet(vm) { showFilters = false }
+}
+
+/** 3D printing / Laser: the same switch as the desktop app, next to the search bar. */
+@Composable
+private fun ModeSwitch(vm: MainViewModel) {
+    val c = PS.colors
+    Row(
+        Modifier.clip(CircleShape).background(c.card).border(1.dp, c.line, CircleShape).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        listOf(Kind.PRINT to R.string.mode_print, Kind.LASER to R.string.mode_laser).forEach { (k, label) ->
+            val on = vm.kind == k
+            Box(
+                Modifier.heightIn(min = 40.dp).clip(CircleShape).background(if (on) c.accent else Color.Transparent)
+                    .clickable { vm.changeKind(k) }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(label), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else c.text)
+            }
+        }
+    }
 }
 
 @Composable
@@ -179,7 +200,7 @@ private fun FiltersSheet(vm: MainViewModel, onDismiss: () -> Unit) {
 
             SheetLabel(stringResource(R.string.sites))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Site.values().forEach { SitePill(vm, it) }
+                Site.of(vm.kind).forEach { SitePill(vm, it) }
             }
 
             SheetLabel(stringResource(R.string.ps_price))
@@ -212,7 +233,7 @@ private fun FiltersSheet(vm: MainViewModel, onDismiss: () -> Unit) {
 
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlineButton(stringResource(R.string.reset_filters), Modifier.heightIn(min = 48.dp), enabled = f.activeCount() > 0) {
+                OutlineButton(stringResource(R.string.reset_filters), Modifier.heightIn(min = 48.dp), enabled = f.activeCount(vm.kind) > 0) {
                     vm.updateFilters(Filters())
                 }
                 PrimaryButton(stringResource(R.string.ok), Modifier.weight(1f).height(48.dp), onClick = onDismiss)
@@ -262,7 +283,7 @@ private fun SearchBox(vm: MainViewModel, hero: Boolean, modifier: Modifier) {
                 singleLine = true,
                 shape = RoundedCornerShape(if (hero) 16.dp else 12.dp),
                 textStyle = TextStyle(fontSize = if (hero) 17.sp else 15.sp),
-                placeholder = { Text(stringResource(R.string.ps_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(stringResource(if (vm.kind == Kind.LASER) R.string.placeholder_laser else R.string.ps_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 trailingIcon = {
                     if (vm.query.isNotEmpty()) {
                         Icon(
@@ -318,7 +339,7 @@ private fun HistoryPanel(vm: MainViewModel, onPick: (String) -> Unit) {
 }
 
 @Composable
-private fun ResultsView(vm: MainViewModel, onSettings: () -> Unit) {
+private fun ResultsView(vm: MainViewModel, onSettings: () -> Unit, onLibrary: () -> Unit) {
     val c = PS.colors
     val uri = LocalUriHandler.current
     val focus = LocalFocusManager.current
@@ -327,6 +348,7 @@ private fun ResultsView(vm: MainViewModel, onSettings: () -> Unit) {
     val gridState = rememberLazyGridState()
     var stageVisible by remember { mutableStateOf(true) }
     var showFilters by remember { mutableStateOf(false) }
+    var pickerFor by remember { mutableStateOf<Model?>(null) }
 
     // The top bar slides away while scrolling down (more room for results) and comes back when scrolling up.
     LaunchedEffect(gridState) {
@@ -367,6 +389,8 @@ private fun ResultsView(vm: MainViewModel, onSettings: () -> Unit) {
                                 modifier = Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
                                     .clickable { vm.goHome() }.wrapContentHeight(Alignment.CenterVertically),
                             )
+                            LibraryButton(onLibrary)
+                            Spacer(Modifier.width(8.dp))
                             GearButton(onSettings)
                         }
                         SearchBox(vm, hero = false, Modifier.fillMaxWidth())
@@ -375,8 +399,8 @@ private fun ResultsView(vm: MainViewModel, onSettings: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FiltersButton(vm.filters.activeCount()) { showFilters = true }
-                            Site.values().forEach { SitePill(vm, it) }
+                            ModeSwitch(vm)
+                            FiltersButton(vm.filters.activeCount(vm.kind)) { showFilters = true }
                         }
                     }
                     HorizontalDivider(color = c.line)
@@ -401,7 +425,11 @@ private fun ResultsView(vm: MainViewModel, onSettings: () -> Unit) {
                     if (text.isNotEmpty()) Text(text, color = c.muted, fontSize = 14.sp)
                 }
                 items(results, key = { "${it.site}:${it.id}" }) { m ->
-                    ModelCard(m) { runCatching { uri.openUri(m.url) } }
+                    ModelCard(
+                        m, fav = vm.isFavorite(m), onFav = { vm.toggleFavorite(m) },
+                        onCollections = { pickerFor = m },
+                        onOpen = { runCatching { uri.openUri(m.url) } },
+                    )
                 }
                 if (vm.loading.isNotEmpty()) {
                     items(if (results.isNotEmpty()) 3 else 8, key = { "skeleton$it" }) { Skeleton() }
@@ -434,6 +462,7 @@ private fun ResultsView(vm: MainViewModel, onSettings: () -> Unit) {
         }
     }
     if (showFilters) FiltersSheet(vm) { showFilters = false }
+    pickerFor?.let { CollectionsSheet(vm, it) { pickerFor = null } }
 }
 
 private fun LazyGridScope.notices(vm: MainViewModel, onSettings: () -> Unit) {
@@ -463,60 +492,4 @@ private fun LazyGridScope.notices(vm: MainViewModel, onSettings: () -> Unit) {
             }
         }
     }
-}
-
-private fun formatPrice(p: Double): String = if (p % 1.0 == 0.0) p.toLong().toString() else p.toString()
-
-@Composable
-private fun ModelCard(m: Model, onOpen: () -> Unit) {
-    val c = PS.colors
-    val ctx = LocalContext.current
-    val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.card).border(1.dp, c.line, shape).clickable(onClick = onOpen)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(c.line), contentAlignment = Alignment.Center) {
-            Text("🧊", fontSize = 34.sp) // visible until the picture is loaded (or when there is none)
-            if (m.thumb != null) {
-                AsyncImage(
-                    model = ImageRequest.Builder(ctx).data(m.thumb).crossfade(true).build(),
-                    contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                Modifier.clip(CircleShape).background(c.bg).border(1.dp, c.line, CircleShape)
-                    .padding(start = 4.dp, end = 11.dp, top = 3.dp, bottom = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SiteIcon(m.site, 22.dp)
-                Spacer(Modifier.width(7.dp))
-                Text(m.site.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-            }
-            Text(m.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.text)
-            val stats = listOfNotNull(m.likes?.let { "♥ $it" }, m.downloads?.let { "⬇ $it" }).joinToString("  ")
-            val meta = listOf(m.author.orEmpty(), stats).filter { it.isNotEmpty() }.joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, color = c.muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            m.price?.let { p ->
-                Text(
-                    if (p > 0) stringResource(R.string.ps_paidP, formatPrice(p)) else stringResource(R.string.ps_free),
-                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.text,
-                )
-            }
-            OutlineButton(stringResource(R.string.ps_open), Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(top = 2.dp), onClick = onOpen)
-        }
-    }
-}
-
-@Composable
-private fun Skeleton() {
-    val c = PS.colors
-    val t by rememberInfiniteTransition(label = "shimmer").animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart), label = "t",
-    )
-    val shape = RoundedCornerShape(14.dp)
-    Box(
-        Modifier.fillMaxWidth().aspectRatio(3f / 4.1f).clip(shape).border(1.dp, c.line, shape)
-            .background(Brush.horizontalGradient(listOf(c.card, c.line, c.card), startX = t * 900f - 300f, endX = t * 900f + 300f)),
-    )
 }

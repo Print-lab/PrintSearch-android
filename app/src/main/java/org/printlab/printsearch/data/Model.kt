@@ -2,13 +2,36 @@ package org.printlab.printsearch.data
 
 enum class SearchMode { STANDALONE, SERVER }
 
-enum class Site(val label: String, val needsKey: Boolean, val slug: String) {
+/** What is searched: 3D models to print, or files for laser cutting and engraving (PrintSearch 0.5.0). */
+enum class Kind { PRINT, LASER }
+
+enum class Site(val label: String, val needsKey: Boolean, val slug: String, val kind: Kind = Kind.PRINT) {
     THINGIVERSE("Thingiverse", false, "thingiverse"),
     PRINTABLES("Printables", false, "printables"),
     MAKERWORLD("MakerWorld", false, "makerworld"),
     THANGS("Thangs", false, "thangs"),
     CULTS("Cults", true, "cults3d"),
     MYMINIFACTORY("MyMiniFactory", true, "myminifactory"),
+
+    // Laser mode. The slugs are the keys the desktop app and its server use.
+    MAKERWORLD_LASER("MakerWorld Laser", false, "makerworld-laser", Kind.LASER),
+    ATOMM("Atomm", false, "atomm", Kind.LASER),
+    CULTS_LASER("Cults Laser", true, "cults-laser", Kind.LASER);
+
+    /** The site whose saved key this one uses: the laser sections of Cults and MakerWorld are the same accounts. */
+    val credentials: Site
+        get() = when (this) {
+            CULTS_LASER -> CULTS
+            MAKERWORLD_LASER -> MAKERWORLD
+            else -> this
+        }
+
+    companion object {
+        val PRINT: List<Site> = values().filter { it.kind == Kind.PRINT }
+        val LASER: List<Site> = values().filter { it.kind == Kind.LASER }
+        fun of(kind: Kind): List<Site> = if (kind == Kind.LASER) LASER else PRINT
+        fun fromSlug(slug: String): Site? = values().firstOrNull { it.slug == slug }
+    }
 }
 
 data class Model(
@@ -36,9 +59,9 @@ data class Filters(
     val perSite: Int = 12,
 )
 
-/** How many filters differ from the defaults (badge on the Filters button). */
-fun Filters.activeCount(): Int = listOf(
-    sites.size != Site.values().size, price != PriceFilter.ALL, sort != Sort.RELEVANCE,
+/** How many filters differ from the defaults for [kind] (badge on the Filters button). */
+fun Filters.activeCount(kind: Kind): Int = listOf(
+    Site.of(kind).any { it !in sites }, price != PriceFilter.ALL, sort != Sort.RELEVANCE,
     minLikes > 0, minDownloads > 0, perSite != 12,
 ).count { it }
 
@@ -58,6 +81,7 @@ fun Model.sanitized(allowCleartext: Boolean): Model? {
     var u = url.trim()
     if (u.startsWith("http://") && !allowCleartext) u = "https://" + u.removePrefix("http://")
     if (!u.startsWith("https://") && !u.startsWith("http://")) return null
+    val id = id.trim().ifEmpty { u } // no identifier: the address identifies the model (Cults short link missing)
     val t = thumb?.trim()?.let {
         when {
             it.startsWith("https://") -> it
@@ -65,5 +89,6 @@ fun Model.sanitized(allowCleartext: Boolean): Model? {
             else -> null
         }
     }
-    return copy(url = u, thumb = t, title = title.trim().take(300), author = author?.trim()?.take(120))
+    val name = title.trim().ifEmpty { "#" + id.trimEnd('/').substringAfterLast('/') }
+    return copy(id = id, url = u, thumb = t, title = name.take(300), author = author?.trim()?.take(120))
 }

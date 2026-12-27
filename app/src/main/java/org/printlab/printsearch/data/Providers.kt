@@ -20,6 +20,9 @@ private fun String.gql() = replace("§", "$")
 internal fun JSONObject.dbl(k: String): Double? =
     if (has(k) && !isNull(k)) opt(k).let { v -> if (v is Number) v.toDouble() else null } else null
 
+/** Identifier as text: "" when missing or JSON null (opt().toString() would give "null"). */
+internal fun JSONObject.idStr(k: String): String = if (has(k) && !isNull(k)) opt(k)?.toString().orEmpty() else ""
+
 internal fun JSONObject.lng(k: String): Int? =
     if (has(k) && !isNull(k)) opt(k).let { v -> if (v is Number) v.toInt() else null } else null
 
@@ -48,11 +51,13 @@ class WebSite(
     private val idRegex: String,
     private val host: String,
     private val price: Double? = null,
+    /** The identifier kept for a card (Atomm numbers projects and templates separately). */
+    private val idOf: (Card) -> String = { it.id },
 ) : Provider {
     override suspend fun search(q: String, page: Int, limit: Int, token: String?): List<Model> {
         val cards = WebReader.cards(ctx, searchUrl(q), idRegex, host, page * limit)
         return cards.drop((page - 1) * limit).take(limit).map { c ->
-            Model(site, c.id, c.title, "", c.img, c.href, null, null, price)
+            Model(site, idOf(c), c.title, "", c.img, c.href, null, null, price)
         }
     }
 
@@ -67,6 +72,21 @@ class WebSite(
             ctx, Site.THANGS,
             { q -> "https://thangs.com/search/${Uri.encode(q)}?scope=thangs" },
             "(?:/designer/[^/]+/3d-model/[^/?#]*-|/m/)(\\d+)(?:[/?#]|$)", "thangs.com",
+        )
+
+        /** The "Laser & Cut Models" section of MakerWorld: same page layout and same /models/<id> links. */
+        fun makerWorldLaser(ctx: Context) = WebSite(
+            ctx, Site.MAKERWORLD_LASER,
+            { q -> "https://makerworld.com/en/search/laser-and-cut-models?keyword=${Uri.encode(q)}" },
+            "/models/(\\d+)", "makerworld.com",
+        )
+
+        /** Atomm (xTool's community of laser projects): projects and customizable templates. Title, picture and link only. */
+        fun atomm(ctx: Context) = WebSite(
+            ctx, Site.ATOMM,
+            { q -> "https://www.atomm.com/search-result?q=${Uri.encode(q)}&type=all" },
+            "/(?:project|parametric-template)/(\\d+)-", "atomm.com",
+            idOf = { c -> if (c.href.contains("/parametric-template/")) "t${c.id}" else c.id },
         )
 
         fun thingiverse(ctx: Context) = WebSite(
@@ -84,7 +104,10 @@ class Thingiverse(ctx: Context) : Provider {
     @Volatile private var skipApiUntil = 0L // a refused token is not retried on every search
 
     override suspend fun search(q: String, page: Int, limit: Int, token: String?): List<Model> {
-        if (token == null || System.currentTimeMillis() < skipApiUntil) return web.search(q, page, limit, null)
+        // A query made of dots only would be taken for a path segment ("..") by the API address builder.
+        if (token == null || q.trim('.', ' ').isEmpty() || System.currentTimeMillis() < skipApiUntil) {
+            return web.search(q, page, limit, null)
+        }
         return try {
             api(q, page, limit, token)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -113,10 +136,12 @@ class Thingiverse(ctx: Context) : Provider {
             else -> null
         } ?: return emptyList()
         return hits.objects().take(limit).map { h ->
+            val id = h.idStr("id")
             Model(
-                site, h.opt("id")?.toString().orEmpty(), h.str("name").orEmpty(),
+                site, id, h.str("name").orEmpty(),
                 h.optJSONObject("creator")?.str("name").orEmpty(),
-                h.str("thumbnail"), h.str("public_url").orEmpty(),
+                h.str("thumbnail"),
+                h.str("public_url") ?: if (id.isNotEmpty()) "https://www.thingiverse.com/thing:$id" else "",
                 h.lng("like_count"), h.lng("download_count"), 0.0,
             )
         }
@@ -145,10 +170,10 @@ class Printables : Provider {
         })
         val items = data.optJSONObject("result")?.optJSONArray("items") ?: return emptyList()
         return items.objects().map { i ->
-            val id = i.opt("id")?.toString().orEmpty()
-            val slug = i.opt("slug")?.toString().orEmpty()
+            val id = i.idStr("id")
+            val slug = i.idStr("slug")
             Model(
-                site, id, i.opt("name")?.toString().orEmpty(),
+                site, id, i.str("name").orEmpty(),
                 i.optJSONObject("user")?.str("publicUsername").orEmpty(),
                 i.optJSONObject("image")?.str("filePath")?.let { "https://media.printables.com/$it" },
                 "https://www.printables.com/model/$id-$slug",
@@ -159,8 +184,8 @@ class Printables : Provider {
 }
 
 /** Official GraphQL API; credentials are "username:api_key" sent with HTTP Basic auth. */
-class Cults : Provider {
-    override val site = Site.CULTS
+class Cults(private val laser: Boolean = false) : Provider {
+    override val site = if (laser) Site.CULTS_LASER else Site.CULTS
     @Volatile private var preferred = 0 // index of the query variant that worked last time
 
     private fun query(extra: String, paged: Boolean): String {
@@ -174,7 +199,9 @@ class Cults : Provider {
         val (user, key) = splitCredentials(token.orEmpty())
             ?: throw IOException("Cults needs your username and a free API key (Settings → Cults)")
         val auth = "Basic " + Base64.encodeToString("$user:$key".toByteArray(), Base64.NO_WRAP)
-        val vars = JSONObject().put("q", q).put("limit", limit)
+        // The API documents no laser filter: add the words designers put in the titles and tags of these files.
+        val words = if (laser) "${q.trim()} laser cut" else q
+        val vars = JSONObject().put("q", words).put("limit", limit)
         if (page > 1) vars.put("offset", (page - 1) * limit)
         val full = "likesCount downloadsCount price(currency: USD) { cents } creator { nick }"
         val data = withAuthMessage("Cults", "check your username and API key in Settings") {
@@ -233,7 +260,7 @@ class MyMiniFactory : Provider {
             else -> null
         } ?: return emptyList()
         return items.objects().map { it ->
-            val id = it.opt("id")?.toString().orEmpty()
+            val id = it.idStr("id")
             val thumb = it.optJSONArray("images")?.optJSONObject(0)?.firstText(
                 listOf("thumbnail", "url"), listOf("standard", "url"), listOf("original", "url"),
             ) ?: it.firstText(listOf("thumbnail"))

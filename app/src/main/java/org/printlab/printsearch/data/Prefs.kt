@@ -68,16 +68,20 @@ class Prefs(ctx: Context) {
     /** May initialise the Keystore: call it from a background thread. */
     val secureStorage: Boolean get() = box != null
 
-    private fun key(site: Site) = "enc_token_${site.name}"
-    private fun flag(site: Site) = "has_token_${site.name}"
+    // The laser sections of Cults and MakerWorld use the key saved for the 3D site: everything is keyed by `credentials`.
+    private fun key(site: Site) = "enc_token_${site.credentials.name}"
+    private fun flag(site: Site) = "has_token_${site.credentials.name}"
 
     /** Cheap (no decryption): is something saved for this site? */
-    fun hasToken(site: Site): Boolean =
-        plain.getBoolean(flag(site), false) || plain.contains(key(site)) || synchronized(cache) { memTokens.containsKey(site) }
+    fun hasToken(site: Site): Boolean {
+        val s = site.credentials
+        return plain.getBoolean(flag(s), false) || plain.contains(key(s)) || synchronized(cache) { memTokens.containsKey(s) }
+    }
 
     /** Decrypts on first use, then served from memory. Call from a background thread. */
     fun token(site: Site): String? = synchronized(cache) {
-        cache[site] ?: load(site)?.also { cache[site] = it }
+        val s = site.credentials
+        cache[s] ?: load(s)?.also { cache[s] = it }
     }
 
     private fun load(site: Site): String? {
@@ -87,18 +91,19 @@ class Prefs(ctx: Context) {
     }
 
     fun setToken(site: Site, value: String) = synchronized(cache) {
+        val s = site.credentials
         val v = value.trim()
         if (v.isEmpty()) {
-            cache.remove(site); memTokens.remove(site)
-            plain.edit().remove(key(site)).remove(flag(site)).apply()
+            cache.remove(s); memTokens.remove(s)
+            plain.edit().remove(key(s)).remove(flag(s)).apply()
         } else {
             val b = box
             if (b != null) {
-                plain.edit().putString(key(site), b.encrypt(v)).putBoolean(flag(site), true).apply()
+                plain.edit().putString(key(s), b.encrypt(v)).putBoolean(flag(s), true).apply()
             } else {
-                memTokens[site] = v
+                memTokens[s] = v
             }
-            cache[site] = v
+            cache[s] = v
         }
         Unit
     }
@@ -110,6 +115,16 @@ class Prefs(ctx: Context) {
     var serverUrl: String?
         get() = plain.getString("server_url", null)?.takeIf { it.isNotBlank() }
         set(v) { plain.edit().apply { if (v.isNullOrBlank()) remove("server_url") else putString("server_url", v) }.apply() }
+
+    /** Laser mode (PrintSearch 0.5.0): search laser cutting and engraving files instead of 3D models. */
+    var laserMode: Boolean
+        get() = plain.getBoolean("laser_mode", false)
+        set(v) { plain.edit().putBoolean("laser_mode", v).apply() }
+
+    /** Existing users (settings already saved) are not shown the guide after an update. */
+    var guideDone: Boolean
+        get() = plain.getBoolean("guide_done", plain.all.isNotEmpty())
+        set(v) { plain.edit().putBoolean("guide_done", v).apply() }
 
     var historyEnabled: Boolean
         get() = plain.getBoolean("history_enabled", true)
@@ -135,7 +150,7 @@ class Prefs(ctx: Context) {
     /** Masks any saved secret in a message (errors must never leak a key). */
     fun scrub(msg: String): String {
         var m = msg
-        Site.values().forEach { s ->
+        Site.PRINT.forEach { s ->
             token(s)?.split(":")?.filter { it.length >= 6 }?.forEach { m = m.replace(it, "***") }
         }
         return m
