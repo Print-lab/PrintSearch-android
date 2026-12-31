@@ -6,13 +6,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -31,6 +36,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.printlab.printsearch.R
+import org.printlab.printsearch.data.Accent
 import org.printlab.printsearch.data.SearchMode
 import org.printlab.printsearch.data.Site
 
@@ -72,14 +78,17 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onGuide: () -> Unit) {
                 PSCard {
                     Text(stringResource(R.string.ps_general), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
                     LanguageSelect()
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.changeHistoryEnabled(!vm.historyEnabled) },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        PSCheck(vm.historyEnabled)
-                        Text(stringResource(R.string.ps_historyLabel), color = c.text)
-                    }
+                    Select(
+                        stringResource(R.string.theme_label),
+                        listOf(
+                            "system" to stringResource(R.string.theme_system),
+                            "light" to stringResource(R.string.theme_light),
+                            "dark" to stringResource(R.string.theme_dark),
+                        ),
+                        vm.theme,
+                    ) { vm.changeTheme(it) }
+                    AccentPicker(vm)
+                    PSSwitchRow(stringResource(R.string.ps_historyLabel), vm.historyEnabled) { vm.changeHistoryEnabled(it) }
                     if (vm.history.isNotEmpty()) {
                         OutlineButton(stringResource(R.string.ps_clearHistory)) { vm.clearHistory() }
                     }
@@ -91,8 +100,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onGuide: () -> Unit) {
                 PSCard {
                     Text(stringResource(R.string.import_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
                     Text(stringResource(R.string.import_hint), fontSize = 13.sp, color = c.muted)
-                    CheckRow(importTokens, R.string.import_tokens) { importTokens = !importTokens }
-                    CheckRow(importLibrary, R.string.import_library) { importLibrary = !importLibrary }
+                    PSSwitchRow(stringResource(R.string.import_tokens), importTokens) { importTokens = it }
+                    PSSwitchRow(stringResource(R.string.import_library), importLibrary) { importLibrary = it }
                     OutlineButton(stringResource(R.string.import_btn), Modifier.heightIn(min = 44.dp)) {
                         importFile.launch(arrayOf("application/json", "text/plain", "*/*"))
                     }
@@ -195,13 +204,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onGuide: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.export_settings_note), fontSize = 14.sp, color = c.muted)
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { includeLibrary = !includeLibrary },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        PSCheck(includeLibrary)
-                        Text(stringResource(R.string.include_library), color = c.text)
-                    }
+                    PSSwitchRow(stringResource(R.string.include_library), includeLibrary) { includeLibrary = it }
                 }
             },
             confirmButton = {
@@ -234,15 +237,35 @@ private fun LanguageSelect() {
     }
 }
 
+/** Main colour (PrintSearch 0.6.0): the six colours of the desktop app, or any "#rrggbb". */
 @Composable
-private fun CheckRow(on: Boolean, label: Int, onToggle: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggle),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        PSCheck(on)
-        Text(stringResource(label), color = PS.colors.text)
+private fun AccentPicker(vm: MainViewModel) {
+    val c = PS.colors
+    var custom by remember(vm.accent) { mutableStateOf(vm.accent) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.accent_label), color = c.muted, fontSize = 13.sp)
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            Accent.PRESETS.forEach { v ->
+                val selected = vm.accent == v
+                val rgb = if (v.isEmpty()) 0x2F6FED else v.substring(1).toInt(16)
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable { vm.changeAccent(v) }, contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF000000.toInt() or rgb))
+                            .border(if (selected) 3.dp else 1.dp, if (selected) c.text else c.line, CircleShape),
+                    )
+                }
+            }
+        }
+        OutlinedTextField(
+            value = custom,
+            onValueChange = {
+                custom = it.take(7).lowercase()
+                if (Accent.isHex(custom)) vm.changeAccent(custom)
+            },
+            modifier = Modifier.width(220.dp), singleLine = true, shape = RoundedCornerShape(12.dp),
+            label = { Text(stringResource(R.string.accent_custom)) }, placeholder = { Text("#2f6fed") },
+            isError = custom.isNotEmpty() && !Accent.isHex(custom), colors = psFieldColors(),
+        )
     }
 }
 
@@ -315,6 +338,35 @@ private fun ServerCard(vm: MainViewModel) {
             }
         }
         Text(stringResource(R.string.server_note), fontSize = 13.sp, color = c.muted)
+        ServerKeySection(vm)
+    }
+}
+
+/** API key of a PrintSearch 0.6.0 server: with it the phone searches as the account that made it. */
+@Composable
+private fun ServerKeySection(vm: MainViewModel) {
+    val c = PS.colors
+    var key by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.server_key_title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.weight(1f))
+            StatePill(vm.serverKeySet, stringResource(if (vm.serverKeySet) R.string.server_key_saved else R.string.server_key_none))
+        }
+        Text(stringResource(R.string.server_key_hint), fontSize = 13.sp, color = c.muted)
+        OutlinedTextField(
+            value = key, onValueChange = { key = it.take(200); invalid = false }, singleLine = true,
+            label = { Text(stringResource(R.string.server_key_label)) },
+            isError = invalid, supportingText = { if (invalid) Text(stringResource(R.string.server_key_invalid)) },
+            visualTransformation = PasswordVisualTransformation(),
+            shape = RoundedCornerShape(10.dp), colors = psFieldColors(), modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton(stringResource(R.string.save), enabled = key.isNotBlank()) {
+                if (vm.saveServerKey(key)) key = "" else invalid = true
+            }
+            if (vm.serverKeySet) OutlineButton(stringResource(R.string.server_key_remove)) { vm.removeServerKey() }
+        }
     }
 }
 

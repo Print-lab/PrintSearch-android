@@ -148,7 +148,7 @@ private fun ModeSwitch(vm: MainViewModel) {
                     .clickable { vm.changeKind(k) }.padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(label), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else c.text)
+                Text(stringResource(label), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) c.onAccent else c.text)
             }
         }
     }
@@ -176,7 +176,7 @@ private fun FiltersButton(count: Int, onClick: () -> Unit) {
         if (count > 0) {
             Spacer(Modifier.width(8.dp))
             Box(Modifier.size(20.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
-                Text("$count", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("$count", fontSize = 12.sp, color = c.onAccent, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -457,7 +457,7 @@ private fun ResultsView(vm: MainViewModel, onSettings: () -> Unit, onLibrary: ()
                     .clickable { scope.launch { gridState.animateScrollToItem(0); stageVisible = true } },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.scroll_top), tint = Color.White)
+                Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.scroll_top), tint = c.onAccent)
             }
         }
     }

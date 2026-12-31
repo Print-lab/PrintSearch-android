@@ -18,7 +18,7 @@
     <string name="test_connection">Tester la connexion</string>
     <string name="test_ok">Connecté.</string>
     <string name="test_fail">Échec de la connexion : %1$s</string>
-    <string name="server_note">Sur l\'ordinateur qui exécute PrintSearch 0.4.0 ou plus récent, ouvrez Paramètres → Accès réseau, activez-le et saisissez ici l\'adresse affichée. Si le serveur a des comptes, autorisez aussi le réseau à chercher sans compte (la connexion depuis l\'application n\'est pas encore prise en charge). Pour les versions plus anciennes ou un serveur sans écran, lancez-le avec PRINTSEARCH_BIND=0.0.0.0 et ajoutez cette adresse à PRINTSEARCH_ALLOWED_HOSTS. Les autres appareils peuvent seulement chercher ; jetons et likes restent sur le serveur.</string>
+    <string name="server_note">Sur l\'ordinateur qui exécute PrintSearch 0.4.0 ou plus récent, ouvrez Paramètres → Accès réseau, activez-le et saisissez ici l\'adresse affichée. Si le serveur a des comptes, créez une clé d\'API (Paramètres → Clé API et MCP, PrintSearch 0.6 ou plus récent) et saisissez-la ci-dessous : le téléphone cherche alors comme votre compte. Sans clé, il est invité, et un administrateur doit l\'autoriser à chercher sans compte. Pour les versions plus anciennes ou un serveur sans écran, lancez-le avec PRINTSEARCH_BIND=0.0.0.0 et ajoutez cette adresse à PRINTSEARCH_ALLOWED_HOSTS. Les autres appareils peuvent seulement chercher ; jetons et likes restent sur le serveur.</string>
     <string name="ok">OK</string>
     <string name="keys_insecure">Le stockage sécurisé est indisponible sur cet appareil : les clés restent en mémoire uniquement et seront oubliées à la fermeture de l\'application.</string>
     <string name="advanced">Avancé</string>
@@ -138,4 +138,18 @@
     <string name="import_failed">Échec de l\'import : %1$s</string>
     <string name="export_settings_note">Enregistre le mode de recherche, l\'adresse du serveur, le réglage de l\'historique, la langue et les sites qui ont une clé, dans le même format de fichier que PrintSearch sur ordinateur (qui peut en importer les favoris et collections). Les clés et l\'historique de recherche ne sont jamais exportés.</string>
     <string name="import_skipped">%1$s entrée(s) inutilisable(s) ignorée(s).</string>
+    <string name="accent_label">Couleur principale</string>
+    <string name="accent_custom">Couleur personnalisée</string>
+    <string name="share">Partager</string>
+    <string name="theme_label">Fond</string>
+    <string name="theme_system">Suivre le système</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="server_key_title">Clé d\'API (facultative)</string>
+    <string name="server_key_hint">Créée sur l\'ordinateur dans Paramètres → Clé API et MCP (PrintSearch 0.6 ou plus récent). Avec elle, le téléphone cherche comme votre compte, avec vos propres connexions, même si le serveur a des comptes, et elle n\'ouvre rien d\'autre. La clé est chiffrée sur ce téléphone et jamais exportée.</string>
+    <string name="server_key_label">Clé d\'API</string>
+    <string name="server_key_saved">Clé enregistrée</string>
+    <string name="server_key_none">Aucune clé</string>
+    <string name="server_key_remove">Supprimer la clé</string>
+    <string name="server_key_invalid">Ce texte ne ressemble pas à une clé d\'API.</string>
 </resources>

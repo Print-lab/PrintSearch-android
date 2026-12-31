@@ -116,6 +116,48 @@ class Prefs(ctx: Context) {
         get() = plain.getString("server_url", null)?.takeIf { it.isNotBlank() }
         set(v) { plain.edit().apply { if (v.isNullOrBlank()) remove("server_url") else putString("server_url", v) }.apply() }
 
+    // ---- API key of a PrintSearch 0.6.0 server: a secret, stored like the keys of the sites ----
+    private var serverKeyCache: String? = null // guarded by `cache`
+    private var serverKeyMem: String? = null   // only when the Keystore is unavailable
+
+    fun hasServerKey(): Boolean =
+        plain.getBoolean("has_server_key", false) || plain.contains("enc_server_key") || synchronized(cache) { serverKeyMem != null }
+
+    /** Decrypts on first use, then served from memory. Call from a background thread. */
+    fun serverKey(): String? = synchronized(cache) {
+        serverKeyCache ?: (serverKeyMem ?: plain.getString("enc_server_key", null)?.let { box?.decrypt(it) })
+            ?.takeIf { it.isNotBlank() }?.also { serverKeyCache = it }
+    }
+
+    fun setServerKey(value: String) = synchronized(cache) {
+        val v = value.trim()
+        if (v.isEmpty()) {
+            serverKeyCache = null; serverKeyMem = null
+            plain.edit().remove("enc_server_key").remove("has_server_key").apply()
+        } else {
+            val b = box
+            if (b != null) plain.edit().putString("enc_server_key", b.encrypt(v)).putBoolean("has_server_key", true).apply()
+            else serverKeyMem = v
+            serverKeyCache = v
+        }
+        Unit
+    }
+
+    /** "system", "light" or "dark" (PrintSearch 0.6.0). */
+    var theme: String
+        get() = plain.getString("theme", "system")?.takeIf { it == "light" || it == "dark" } ?: "system"
+        set(v) { plain.edit().putString("theme", v).apply() }
+
+    /** Main colour, "#rrggbb"; "" = the default blue (PrintSearch 0.6.0). */
+    var accent: String
+        get() = plain.getString("accent", "")?.takeIf { Accent.isHex(it) } ?: ""
+        set(v) { plain.edit().putString("accent", if (Accent.isHex(v)) v.lowercase() else "").apply() }
+
+    /** Sites the person unticked: they stay unticked after a restart (fixed in PrintSearch 0.6.0). */
+    var disabledSites: Set<Site>
+        get() = plain.getString("disabled_sites", "").orEmpty().split(',').mapNotNull { Site.fromSlug(it) }.toSet()
+        set(v) { plain.edit().putString("disabled_sites", v.joinToString(",") { it.slug }).apply() }
+
     /** Laser mode (PrintSearch 0.5.0): search laser cutting and engraving files instead of 3D models. */
     var laserMode: Boolean
         get() = plain.getBoolean("laser_mode", false)
@@ -153,6 +195,7 @@ class Prefs(ctx: Context) {
         Site.PRINT.forEach { s ->
             token(s)?.split(":")?.filter { it.length >= 6 }?.forEach { m = m.replace(it, "***") }
         }
+        serverKey()?.takeIf { it.length >= 6 }?.let { m = m.replace(it, "***") }
         return m
     }
 }

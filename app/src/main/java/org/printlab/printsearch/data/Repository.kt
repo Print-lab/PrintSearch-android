@@ -39,12 +39,14 @@ class Repository(ctx: Context, private val prefs: Prefs) {
 
     suspend fun searchSite(site: Site, q: String, page: Int, f: Filters): SiteResult {
         val serverMode = prefs.mode == SearchMode.SERVER
-        val token = withContext(Dispatchers.IO) { prefs.token(site) } // Keystore: never on the main thread
+        // Keystore: never on the main thread
+        val token = withContext(Dispatchers.IO) { prefs.token(site) }
+        val apiKey = if (serverMode) withContext(Dispatchers.IO) { prefs.serverKey() } else null
         // In server mode the keys live on the server, not on the phone.
         if (!serverMode && site.needsKey && token == null) return SiteResult.Skipped(site)
 
         val key = listOf(
-            prefs.mode, if (serverMode) prefs.serverUrl else "",
+            prefs.mode, if (serverMode) "${prefs.serverUrl}|${apiKey != null}" else "",
             site, q.lowercase(), page, f.perSite,
         ).joinToString("|")
         synchronized(cache) { cache[key] }
@@ -52,7 +54,7 @@ class Repository(ctx: Context, private val prefs: Prefs) {
             ?.let { return SiteResult.Ok(site, it.items) }
 
         return try {
-            val raw = if (serverMode) server.search(site, q, page, f)
+            val raw = if (serverMode) server.search(site, q, page, f, apiKey)
             else providers.getValue(site).search(q, page, f.perSite, token)
             val items = raw.mapNotNull { it.sanitized(allowCleartext = serverMode) }.distinctBy { it.id }
             if (items.isNotEmpty()) synchronized(cache) { cache[key] = Entry(SystemClock.elapsedRealtime(), items) }

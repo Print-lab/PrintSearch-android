@@ -72,14 +72,14 @@ internal fun PrimaryButton(
     Button(
         onClick = onClick, enabled = enabled, modifier = modifier, shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = c.accent, contentColor = Color.White,
-            disabledContainerColor = c.accent.copy(alpha = .5f), disabledContentColor = Color.White.copy(alpha = .8f),
+            containerColor = c.accent, contentColor = c.onAccent,
+            disabledContainerColor = c.accent.copy(alpha = .5f), disabledContentColor = c.onAccent.copy(alpha = .8f),
         ),
     ) {
         Text(text, fontSize = 14.sp)
         if (loading) {
             Spacer(Modifier.width(8.dp))
-            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp, color = Color.White)
+            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp, color = c.onAccent)
         }
     }
 }
@@ -134,9 +134,29 @@ internal fun PSCheck(on: Boolean, modifier: Modifier = Modifier) {
                     lineTo(w * 0.40f, h * 0.84f)
                     lineTo(w * 0.94f, h * 0.18f)
                 }
-                drawPath(tick, Color.White, style = Stroke(width = size.minDimension * 0.17f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(tick, c.onAccent, style = Stroke(width = size.minDimension * 0.17f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
+    }
+}
+
+/** A setting that is on or off: a switch, as in PrintSearch 0.6.0 (checkboxes are kept for choosing in lists). */
+@Composable
+internal fun PSSwitchRow(label: String, on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    val c = PS.colors
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { onChange(!on) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, Modifier.weight(1f), color = c.text)
+        Switch(
+            checked = on, onCheckedChange = null, // the whole row is the touch target
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = c.onAccent, checkedTrackColor = c.accent, checkedBorderColor = c.accent,
+                uncheckedThumbColor = c.muted, uncheckedTrackColor = c.card, uncheckedBorderColor = c.line,
+            ),
+        )
     }
 }
 

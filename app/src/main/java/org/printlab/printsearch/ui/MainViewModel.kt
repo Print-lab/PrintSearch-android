@@ -35,7 +35,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var submitted = ""
 
     var query by mutableStateOf("")
-    var filters by mutableStateOf(Filters())
+    // Unticked sites stay unticked after a restart (PrintSearch 0.6.0).
+    var filters by mutableStateOf(Filters(sites = Site.values().toSet() - prefs.disabledSites))
         private set
     var hasSearched by mutableStateOf(false)
         private set
@@ -47,6 +48,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The selected sites of the current kind, in display order. */
     val activeSites: List<Site> get() = Site.of(kind).filter { it in filters.sites }
     private fun activeIn(f: Filters): List<Site> = Site.of(kind).filter { it in f.sites }
+
+    // ---- Look: theme and main colour (PrintSearch 0.6.0) ----
+    var accent by mutableStateOf(prefs.accent)
+        private set
+    fun changeAccent(v: String) {
+        val n = if (Accent.isHex(v)) v.lowercase() else ""
+        prefs.accent = n
+        accent = n
+    }
+
+    var theme by mutableStateOf(prefs.theme)
+        private set
+    /** "system", "light" or "dark": the window is recreated by AppCompat, this model survives. */
+    fun changeTheme(t: String) {
+        if (t == theme) return
+        prefs.theme = t
+        theme = t
+        AppCompatDelegate.setDefaultNightMode(nightModeFor(t))
+    }
+
+    // ---- API key of the server (PrintSearch 0.6.0 servers): the phone then searches as the person who made it ----
+    var serverKeySet by mutableStateOf(prefs.hasServerKey())
+        private set
+
+    /** false = the text cannot be a key (nothing is saved). */
+    fun saveServerKey(raw: String): Boolean {
+        val k = raw.trim()
+        if (k.length !in 8..200 || k.any { it.isWhitespace() || it.isISOControl() }) return false
+        viewModelScope.launch {
+            withContext(Dispatchers.Default) { prefs.setServerKey(k) }
+            repo.clearCache()
+            serverKeySet = prefs.hasServerKey()
+        }
+        return true
+    }
+
+    fun removeServerKey() {
+        viewModelScope.launch {
+            withContext(Dispatchers.Default) { prefs.setServerKey("") }
+            repo.clearCache()
+            serverKeySet = prefs.hasServerKey()
+        }
+    }
 
     fun changeKind(k: Kind) {
         if (k == kind) return
@@ -169,6 +213,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateFilters(f: Filters) {
         val rerun = activeIn(f) != activeSites || f.perSite != filters.perSite
+        if (f.sites != filters.sites) prefs.disabledSites = Site.values().filter { it !in f.sites }.toSet()
         filters = f
         if (rerun && hasSearched && submitted.isNotEmpty()) begin(addToHistory = false)
     }

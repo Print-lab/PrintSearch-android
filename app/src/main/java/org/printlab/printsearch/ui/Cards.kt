@@ -2,6 +2,7 @@
 
 package org.printlab.printsearch.ui
 
+import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.*
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -103,19 +106,44 @@ internal fun ModelCard(
                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.text,
                 )
             }
-            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlineButton(stringResource(R.string.ps_open), Modifier.weight(1f).heightIn(min = 44.dp), onClick = onOpen)
-                val shapeSmall = RoundedCornerShape(10.dp)
-                Box(
-                    Modifier.size(44.dp).clip(shapeSmall).background(c.card).border(1.dp, c.line, shapeSmall).clickable(onClick = onCollections),
-                    contentAlignment = Alignment.Center,
-                ) { Text("📁", fontSize = 18.sp) }
+            // Three icon buttons of equal width (a text "Open" button got squeezed in a two-column grid).
+            val share: () -> Unit = {
+                runCatching {
+                    // Share (PrintSearch 0.6.0): the system share sheet with the title and the link
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, m.title)
+                        putExtra(Intent.EXTRA_TEXT, "${m.title}\n${m.url}")
+                    }
+                    ctx.startActivity(Intent.createChooser(send, null))
+                }
+            }
+            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CardAction(onOpen) {
+                    Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = stringResource(R.string.ps_open), tint = c.accent, modifier = Modifier.size(22.dp))
+                }
+                CardAction(onCollections) { Text("📁", fontSize = 18.sp) }
+                CardAction(share) {
+                    Icon(Icons.Default.Share, contentDescription = stringResource(R.string.share), tint = c.text, modifier = Modifier.size(20.dp))
+                }
             }
             if (removeLabel != null && onRemove != null) {
                 OutlineButton(removeLabel, Modifier.fillMaxWidth().heightIn(min = 44.dp), onClick = onRemove)
             }
         }
     }
+}
+
+/** One of the equal-width icon buttons under a card. */
+@Composable
+private fun RowScope.CardAction(onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    val c = PS.colors
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        Modifier.weight(1f).height(44.dp).clip(shape).background(c.card).border(1.dp, c.line, shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
 }
 
 @Composable

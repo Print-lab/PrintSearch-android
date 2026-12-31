@@ -29,11 +29,19 @@ class ServerSearch(private val prefs: Prefs) {
         return u
     }
 
-    private fun explain(e: HttpException): IOException = when (e.code) {
-        401, 403 -> IOException(
-            "HTTP ${e.code}: the server refused the request. On the server, turn on Settings → Network access " +
-                "(or set PRINTSEARCH_BIND and PRINTSEARCH_ALLOWED_HOSTS). If the server has accounts, an administrator must " +
-                "also allow the network to search without an account: signing in from the app is not supported yet."
+    private fun explain(e: HttpException, hadKey: Boolean = false): IOException = when (e.code) {
+        401 -> if (hadKey) {
+            IOException("HTTP 401: the server refused the API key. Create a new one on the computer (Settings → API key and MCP) and enter it again here.")
+        } else {
+            IOException(
+                "HTTP 401: sign-in required. Create an API key on the computer (Settings → API key and MCP, PrintSearch 0.6 or later) " +
+                    "and enter it in this app, or let an administrator allow the network to search without an account."
+            )
+        }
+        403 -> IOException(
+            "HTTP 403: the server refused the request. On the server, turn on Settings → Network access " +
+                "(or set PRINTSEARCH_BIND and PRINTSEARCH_ALLOWED_HOSTS)" +
+                if (hadKey) "." else "; if it has accounts, create an API key (Settings → API key and MCP) and enter it in this app."
         )
         400 -> IOException("HTTP 400: the server rejected the request (is it a compatible PrintSearch version?)")
         else -> e
@@ -49,14 +57,16 @@ class ServerSearch(private val prefs: Prefs) {
         return ServerStatus(o.str("version"), connected)
     }
 
-    suspend fun search(site: Site, q: String, page: Int, f: Filters): List<Model> {
+    /** [apiKey]: key of a 0.6.0 server, sent as `Authorization: Bearer` so that the phone searches as that person. */
+    suspend fun search(site: Site, q: String, page: Int, f: Filters, apiKey: String? = null): List<Model> {
         val url = base().newBuilder().addPathSegments("api/search")
             .addQueryParameter("q", q)
             .addQueryParameter("sites", site.slug) // one site per request, like the web interface
             .addQueryParameter("limit", f.perSite.coerceIn(1, 100).toString())
             .addQueryParameter("page", page.toString())
             .build()
-        val body = try { Http.get(url) } catch (e: HttpException) { throw explain(e) }
+        val headers = if (apiKey != null) mapOf("Authorization" to "Bearer $apiKey") else emptyMap()
+        val body = try { Http.get(url, headers) } catch (e: HttpException) { throw explain(e, hadKey = apiKey != null) }
         val root = try { JSONObject(body) } catch (e: Exception) { throw IOException("Unexpected server response") }
 
         // The server reports a site's failure inside a normal answer: show it instead of "no results".

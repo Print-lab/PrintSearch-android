@@ -18,7 +18,7 @@
     <string name="test_connection">Test connection</string>
     <string name="test_ok">Connected.</string>
     <string name="test_fail">Connection failed: %1$s</string>
-    <string name="server_note">On the computer running PrintSearch 0.4.0 or later, open Settings → Network access, turn it on and type here the address it shows. If the server has accounts, also allow the network to search without an account (signing in from the app is not supported yet). For older versions or a server without a screen, start it with PRINTSEARCH_BIND=0.0.0.0 and add this address to PRINTSEARCH_ALLOWED_HOSTS. Other devices can only search; tokens and likes stay on the server.</string>
+    <string name="server_note">On the computer running PrintSearch 0.4.0 or later, open Settings → Network access, turn it on and type here the address it shows. If the server has accounts, create an API key (Settings → API key and MCP, PrintSearch 0.6 or later) and enter it below: the phone then searches as your account. Without a key it is a guest, which an administrator must allow to search without an account. For older versions or a server without a screen, start it with PRINTSEARCH_BIND=0.0.0.0 and add this address to PRINTSEARCH_ALLOWED_HOSTS. Other devices can only search; tokens and likes stay on the server.</string>
     <string name="ok">OK</string>
     <string name="keys_insecure">Secure storage is unavailable on this device: keys are kept in memory only and will be forgotten when the app closes.</string>
     <string name="advanced">Advanced</string>
@@ -138,4 +138,18 @@
     <string name="import_failed">Import failed: %1$s</string>
     <string name="export_settings_note">Saves the search mode, the server address, the history setting, the language and which sites have a key, in the same file format as PrintSearch on a computer (which can import the favorites and collections). Keys and the search history are never exported.</string>
     <string name="import_skipped">%1$s unusable entries are skipped.</string>
+    <string name="accent_label">Main colour</string>
+    <string name="accent_custom">Custom colour</string>
+    <string name="share">Share</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_system">Follow the system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="server_key_title">API key (optional)</string>
+    <string name="server_key_hint">Created on the computer in Settings → API key and MCP (PrintSearch 0.6 or later). With it the phone searches as your account, with your own connections, even when the server has accounts, and it opens nothing else. The key is encrypted on this phone and never exported.</string>
+    <string name="server_key_label">API key</string>
+    <string name="server_key_saved">Key saved</string>
+    <string name="server_key_none">No key</string>
+    <string name="server_key_remove">Remove the key</string>
+    <string name="server_key_invalid">This does not look like an API key.</string>
 </resources>
